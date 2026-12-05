@@ -1,3 +1,4 @@
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap, QTransform
 
 def load_frames(sheet_path, frame_count):
@@ -38,3 +39,27 @@ class Animation:
 
     def advance(self):
         self.current_index = (self.current_index + 1) % len(self.frames)
+
+def scale_frames(frames, scale):
+    """Escala los frames manteniendo la proporción.
+
+    Al agrandar se usa el vecino más cercano para que los píxeles sigan nítidos.
+    Al achicar se suaviza un poco, porque si no se pierden líneas del contorno.
+    """
+    if scale == 1:
+        return frames
+
+    if scale > 1:
+        mode = Qt.TransformationMode.FastTransformation
+    else:
+        mode = Qt.TransformationMode.SmoothTransformation
+
+    return [
+        frame.scaled(
+            round(frame.width() * scale),
+            round(frame.height() * scale),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            mode,
+        )
+        for frame in frames
+    ]
