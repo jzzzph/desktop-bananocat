@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bananocat · Un gato plátano para tu escritorio</title>
+  <meta name="description" content="Bananocat es una mascota en pixel art que camina por tu escritorio de Windows, te deja mensajes y se puede arrastrar con el mouse. Gratis.">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+
+  <!-- Vista previa al compartir el enlace (WhatsApp, Discord, etc.) -->
+  <meta property="og:title" content="Bananocat">
+  <meta property="og:description" content="Un gato plátano en pixel art que vive en tu escritorio de Windows.">
+  <meta property="og:image" content="assets/favicon.png">
+
+  <style>
+    /* Misma paleta y fuente que el programa (desktop_cat/style.py) */
+    @font-face {
+      font-family: "Pixelify Sans";
+      src: url("assets/PixelifySans-Regular.ttf") format("truetype");
+      font-display: swap;
+    }
+
+    :root {
+      --text: #3a2a00;
+      --cream: #fffbe6;
+      --banana: #ffe066;
+      --banana-light: #fff0a0;
+      --banana-dark: #f2c94c;
+      --sky: #9fd3f0;
+      --sky-dark: #7cbfe6;
+      --taskbar: #2e2a24;
+      --border: 3px;
+      --shadow: 4px 4px 0 var(--text);
+      --max: 980px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: "Pixelify Sans", system-ui, sans-serif;
+      color: var(--text);
+      background-color: var(--cream);
+      /* cuadrícula suave, como un lienzo de Pixelorama */
+      background-image:
+        linear-gradient(rgba(58, 42, 0, .05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(58, 42, 0, .05) 1px, transparent 1px);
+      background-size: 24px 24px;
+      line-height: 1.5;
+      font-size: 18px;
+    }
+
+    a { color: inherit; }
+
+    :focus-visible {
+      outline: 3px dashed var(--text);
+      outline-offset: 3px;
+    }
+
+    .wrap {
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* ---------- Barra superior ---------- */
+
+    .topbar {
+      background: var(--banana);
+      border-bottom: var(--border) solid var(--text);
+    }
+
+    .topbar .wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 24px;
+      text-decoration: none;
+    }
+
+    .brand img {
+      width: 32px;
+      height: 32px;
+      image-rendering: pixelated;
+    }
+
+    .topbar nav {
+      display: flex;
+      gap: 20px;
+      font-size: 16px;
+    }
+
+    .topbar nav a {
+      text-decoration: none;
+      padding: 2px 6px;
+    }
+
+    .topbar nav a:hover {
+      background: var(--text);
+      color: var(--cream);
+    }
+
+    /* ---------- Botones ---------- */
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font: inherit;
+      font-size: 22px;
+      text-decoration: none;
+      color: var(--text);
+      background: var(--banana);
+      border: var(--border) solid var(--text);
+      box-shadow: var(--shadow);
+      padding: 12px 24px;
+      cursor: pointer;
+      transition: transform .05s, box-shadow .05s;
+    }
+
+    .btn:hover { background: var(--banana-light); }
+
+    .btn:active {
+      background: var(--banana-dark);
+      transform: translate(4px, 4px);
+      box-shadow: 0 0 0 var(--text);
+    }
+
+    .btn-secondary {
+      background: var(--cream);
+      font-size: 18px;
+      padding: 10px 18px;
+    }
+
+    /* flecha de descarga dibujada con bloques */
+    .arrow {
+      width: 18px;
+      height: 20px;
+      background:
+        linear-gradient(var(--text), var(--text)) 6px 0 / 6px 10px no-repeat,
+        linear-gradient(var(--text), var(--text)) 0 10px / 18px 3px no-repeat,
+        linear-gradient(var(--text), var(--text)) 3px 13px / 12px 3px no-repeat,
+        linear-gradient(var(--text), var(--text)) 6px 16px / 6px 4px no-repeat;
+    }
+
+    /* ---------- Hero ---------- */
+
+    .hero {
+      padding: 56px 0 40px;
+    }
+
+    .hero .wrap {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 40px;
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 15px;
+      background: var(--cream);
+      border: 2px solid var(--text);
+      padding: 2px 10px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-size: clamp(38px, 6vw, 60px);
+      line-height: 1.05;
+      margin: 0 0 18px;
+      font-weight: 400;
+    }
+
+    h1 mark {
+      background: var(--banana);
+      color: inherit;
+      padding: 0 6px;
+      box-decoration-break: clone;
+      -webkit-box-decoration-break: clone;
+    }
+
+    .lead {
+      font-size: 21px;
+      max-width: 34ch;
+      margin: 0 0 28px;
+    }
+
+    .cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .meta {
+      font-size: 15px;
+      opacity: .8;
+    }
+
+    /* gato grande del hero: sprite sheet idle a 2x, animado con steps() */
+    .hero-cat {
+      width: 186px;
+      height: 324px;
+      background: url("assets/idle.png") 0 0 / 1116px 324px no-repeat;
+      image-rendering: pixelated;
+      animation: idle-2x 1.2s steps(6) infinite;
+      filter: drop-shadow(6px 6px 0 rgba(58, 42, 0, .18));
+    }
+
+    @keyframes idle-2x {
+      to { background-position: -1116px 0; }
+    }
+
+    /* ---------- Escritorio de demostración ---------- */
+
+    .demo {
+      padding: 20px 0 56px;
+    }
+
+    .window {
+      background: var(--cream);
+      border: var(--border) solid var(--text);
+      box-shadow: 6px 6px 0 var(--text);
+    }
+
+    .window-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--banana);
+      border-bottom: var(--border) solid var(--text);
+      padding: 4px 10px;
+      font-size: 16px;
+    }
+
+    .window-bar .dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .window-bar .dots span {
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--text);
+      background: var(--cream);
+    }
+
+    .desktop {
+      position: relative;
+      height: 300px;
+      overflow: hidden;
+      background:
+        linear-gradient(var(--sky) 0 60%, var(--sky-dark) 60% 100%);
+      cursor: default;
+    }
+
+    /* nubes en bloques */
+    .cloud {
+      position: absolute;
+      width: 96px;
+      height: 24px;
+      background: #fff;
+      box-shadow: 24px -12px 0 #fff, 48px -12px 0 #fff, 24px -24px 0 #fff;
+      opacity: .85;
+    }
+
+    .taskbar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 40px;
+      background: var(--taskbar);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .taskbar span {
+      width: 22px;
+      height: 22px;
+      background: #5c5548;
+    }
+
+    .taskbar span:nth-child(3) { background: var(--banana); }
+
+    .walker {
+      position: absolute;
+      bottom: 40px;
+      left: 0;
+      width: 93px;
+      height: 162px;
+      image-rendering: pixelated;
+      background-repeat: no-repeat;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .walker.grabbed { cursor: grabbing; }
+
+    .bubble {
+      position: absolute;
+      bottom: 214px;
+      left: 0;
+      max-width: 240px;
+      background: var(--cream);
+      border: var(--border) solid var(--text);
+      padding: 6px 10px;
+      font-size: 16px;
+      line-height: 1.3;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .15s;
+    }
+
+    .bubble.show { opacity: 1; }
+
+    .demo-hint {
+      text-align: center;
+      font-size: 15px;
+      margin-top: 18px;
+      opacity: .8;
+    }
+
+    /* ---------- Secciones ---------- */
+
+    section h2 {
+      font-size: 34px;
+      font-weight: 400;
+      margin: 0 0 24px;
+    }
+
+    .features {
+      padding: 40px 0 56px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--cream);
+      border: var(--border) solid var(--text);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    .card h3 {
+      font-size: 21px;
+      font-weight: 400;
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card h3::before {
+      content: "";
+      width: 14px;
+      height: 14px;
+      background: var(--banana);
+      border: 2px solid var(--text);
+      flex: none;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .install {
+      padding: 40px 0 56px;
+    }
+
+    .steps {
+      list-style: none;
+      counter-reset: paso;
+      padding: 0;
+      margin: 0 0 28px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .steps li {
+      counter-increment: paso;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 19px;
+    }
+
+    .steps li::before {
+      content: counter(paso);
+      flex: none;
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      background: var(--banana);
+      border: var(--border) solid var(--text);
+      font-size: 20px;
+    }
+
+    code {
+      font-family: inherit;
+      background: var(--banana-light);
+      border: 2px solid var(--text);
+      padding: 0 6px;
+    }
+
+    .note {
+      background: var(--cream);
+      border: var(--border) dashed var(--text);
+      padding: 16px 18px;
+      font-size: 17px;
+    }
+
+    .note strong { font-weight: 400; background: var(--banana); padding: 0 4px; }
+
+    .final {
+      text-align: center;
+      padding: 20px 0 64px;
+    }
+
+    footer {
+      background: var(--text);
+      color: var(--cream);
+      font-size: 15px;
+    }
+
+    footer .wrap {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 22px 20px;
+    }
+
+    footer a { color: var(--banana); }
+
+    /* ---------- Celular ---------- */
+
+    @media (max-width: 720px) {
+      .hero .wrap { grid-template-columns: 1fr; }
+      .hero-cat { justify-self: center; order: -1; width: 93px; height: 162px; background-size: 558px 162px; animation-name: idle-1x; }
+      .topbar nav { gap: 8px; font-size: 15px; }
+      .topbar nav a:not(.keep) { display: none; }
+      .desktop { height: 260px; }
+    }
+
+    @keyframes idle-1x {
+      to { background-position: -558px 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-cat { animation: none; }
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="#">
+        <img src="assets/favicon.png" alt="">
+        Bananocat
+      </a>
+      <nav>
+        <a href="#que-hace">Qué hace</a>
+        <a href="#instalar">Instalar</a>
+        <a class="keep" href="https://github.com/jzzzph/desktop-bananocat">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <span class="tag">Para Windows 10 y 11 · Gratis</span>
+          <h1>Un gato plátano que vive en tu <mark>escritorio</mark></h1>
+          <p class="lead">
+            Camina por tu barra de tareas, se toma sus descansos y de vez en cuando
+            te recuerda tomar agua. Todo en pixel art.
+          </p>
+          <div class="cta">
+            <a class="btn download-link" href="https://github.com/jzzzph/desktop-bananocat/releases/latest/download/Bananocat-windows.zip">
+              <span class="arrow" aria-hidden="true"></span>
+              Descargar
+            </a>
+            <span class="meta" id="version">Última versión · ZIP</span>
+          </div>
+        </div>
+        <div class="hero-cat" role="img" aria-label="El bananocat respirando tranquilo"></div>
+      </div>
+    </section>
+
+    <section class="demo" aria-label="Demostración">
+      <div class="wrap">
+        <div class="window">
+          <div class="window-bar">
+            <span>Tu escritorio</span>
+            <span class="dots" aria-hidden="true"><span></span><span></span></span>
+          </div>
+          <div class="desktop" id="desktop">
+            <div class="cloud" style="top: 70px; left: 12%;"></div>
+            <div class="cloud" style="top: 110px; left: 62%;"></div>
+            <div class="bubble" id="bubble" aria-live="polite"></div>
+            <div class="walker" id="walker" role="img" aria-label="El bananocat caminando por la barra de tareas"></div>
+            <div class="taskbar" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+          </div>
+        </div>
+        <p class="demo-hint">Pruébalo: hazle clic o arrástralo y suéltalo.</p>
+      </div>
+    </section>
+
+    <section class="features" id="que-hace">
+      <div class="wrap">
+        <h2>Qué hace</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>Camina y descansa</h3>
+            <p>Recorre tu barra de tareas, da la vuelta en los bordes y se queda quieto un rato cuando le provoca.</p>
+          </div>
+          <div class="card">
+            <h3>Te deja mensajes</h3>
+            <p>Frases cortas según la hora: buenos días, que tomes agua, que ya es tarde para seguir despierto.</p>
+          </div>
+          <div class="card">
+            <h3>Lo puedes agarrar</h3>
+            <p>Hazle clic y te responde. Arrástralo, suéltalo y cae de vuelta a la barra de tareas.</p>
+          </div>
+          <div class="card">
+            <h3>A tu medida</h3>
+            <p>Desde el ícono junto al reloj cambias su tamaño, apagas los mensajes o le pides que se quede quieto.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="instalar">
+      <div class="wrap">
+        <h2>Cómo instalarlo</h2>
+        <ol class="steps">
+          <li><span>Descarga <code>Bananocat-windows.zip</code>.</span></li>
+          <li><span>Clic derecho en el ZIP → <strong>Extraer todo</strong>.</span></li>
+          <li><span>Abre la carpeta <code>Bananocat</code> y haz doble clic en <code>Bananocat.exe</code>.</span></li>
+        </ol>
+        <div class="note">
+          <p style="margin: 0 0 8px;"><strong>¿Windows dice "Windows protegió su PC"?</strong></p>
+          <p style="margin: 0;">
+            Es normal con programas nuevos que no tienen firma digital (la firma cuesta dinero y se usa en
+            software comercial). Haz clic en <em>Más información → Ejecutar de todas formas</em>.
+            El código completo está en <a href="https://github.com/jzzzph/desktop-bananocat">GitHub</a>
+            por si quieres revisarlo.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="final">
+      <div class="wrap">
+        <a class="btn download-link" href="https://github.com/jzzzph/desktop-bananocat/releases/latest/download/Bananocat-windows.zip">
+          <span class="arrow" aria-hidden="true"></span>
+          Descargar Bananocat
+        </a>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>Hecho por <a href="https://github.com/jzzzph">jzzzph</a> · arte dibujado en Pixelorama</span>
+      <span>Fuente Pixelify Sans (OFL) · <a href="https://github.com/jzzzph/desktop-bananocat">Código en GitHub</a></span>
+    </div>
+  </footer>
+
+  <script>
+    // ---------- Versión: se lee de GitHub, así la página nunca queda desactualizada ----------
+    fetch("https://api.github.com/repos/jzzzph/desktop-bananocat/releases/latest")
+      .then(r => r.ok ? r.json() : null)
+      .then(release => {
+        if (release && release.tag_name) {
+          document.getElementById("version").textContent = `Versión ${release.tag_name} · ZIP`;
+        }
+      })
+      .catch(() => {});
+
+    // ---------- El gato de la demo: los mismos estados que el programa ----------
+    const IDLE = { src: "assets/idle.png", frames: 6, w: 93, h: 162 };
+    const SPRINT = { src: "assets/sprint.png", frames: 4, w: 105, h: 165 };
+    const FRAME_MS = 200;
+    const SPEED = 1.2;          // px por cuadro (a ~60 cuadros por segundo)
+    const GRAVITY = 0.9;
+    const PHRASES = [
+      "Miau.", "¿Ya tomaste agua?", "Endereza la espalda.", "Descansa la vista un rato.",
+      "Estírate un poquito.", "Vas bien, sigue así.", "Una pausa corta también cuenta.",
+    ];
+    const PET = ["Miau :3", "Prrr...", "¿Me llamabas?", "Aquí estoy."];
+    const DRAGGED = ["¡Bájame!", "Wiii...", "¿A dónde vamos?"];
+
+    const desktop = document.getElementById("desktop");
+    const walker = document.getElementById("walker");
+    const bubble = document.getElementById("bubble");
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let state = "idle";         // idle | sprint | dragged | falling
+    let sheet = IDLE;
+    let frame = 0;
+    let x = 60, y = 0;          // y = altura sobre la barra de tareas
+    let dir = 1;
+    let fallSpeed = 0;
+    let stateUntil = 0;
+    let bubbleTimer = null;
+    let lastPhrase = "";
+
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const pick = list => {
+      const options = list.filter(p => p !== lastPhrase);
+      return options[Math.floor(Math.random() * options.length)];
+    };
+
+    function setSheet(next) {
+      sheet = next;
+      frame = 0;
+      walker.style.width = sheet.w + "px";
+      walker.style.height = sheet.h + "px";
+      walker.style.backgroundImage = `url(${sheet.src})`;
+      draw();
+    }
+
+    function draw() {
+      walker.style.backgroundPosition = `${-frame * sheet.w}px 0`;
+      const flip = state === "sprint" && dir === -1 ? " scaleX(-1)" : "";
+      walker.style.transform = `translate(${Math.round(x)}px, ${-Math.round(y)}px)${flip}`;
+      placeBubble();
+    }
+
+    function enter(next) {
+      state = next;
+      const now = performance.now();
+      if (next === "idle") { setSheet(IDLE); stateUntil = now + rand(2000, 5000); }
+      if (next === "sprint") { setSheet(SPRINT); stateUntil = now + rand(3000, 7000); }
+      if (next === "dragged" || next === "falling") { if (sheet !== IDLE) setSheet(IDLE); stateUntil = Infinity; }
+    }
+
+    function say(text) {
+      lastPhrase = text;
+      bubble.textContent = text;
+      bubble.classList.add("show");
+      placeBubble();
+      clearTimeout(bubbleTimer);
+      bubbleTimer = setTimeout(() => bubble.classList.remove("show"), 3500);
+    }
+
+    function placeBubble() {
+      const maxX = desktop.clientWidth - bubble.offsetWidth - 4;
+      const bx = Math.max(4, Math.min(x + sheet.w / 2 - bubble.offsetWidth / 2, maxX));
+      bubble.style.left = bx + "px";
+      bubble.style.bottom = (40 + sheet.h + 10 + y) + "px";
+    }
+
+    // Animación de frames
+    setInterval(() => {
+      if (reduceMotion && state !== "dragged") return;
+      frame = (frame + 1) % sheet.frames;
+      draw();
+    }, FRAME_MS);
+
+    // Movimiento y decisiones
+    function tick(now) {
+      const maxX = desktop.clientWidth - sheet.w;
+
+      if (state === "idle" && now > stateUntil && !reduceMotion) enter("sprint");
+      else if (state === "sprint" && now > stateUntil) enter("idle");
+
+      if (state === "sprint") {
+        x += SPEED * dir;
+        if (x <= 0 || x >= maxX) { x = Math.max(0, Math.min(x, maxX)); dir *= -1; }
+      } else if (state === "falling") {
+        fallSpeed += GRAVITY;
+        y -= fallSpeed;
+        if (y <= 0) { y = 0; enter("idle"); }
+      }
+
+      x = Math.max(0, Math.min(x, Math.max(0, maxX)));
+      draw();
+      requestAnimationFrame(tick);
+    }
+
+    // Mensajes de vez en cuando
+    function scheduleTalk() {
+      setTimeout(() => {
+        if (state === "idle" || state === "sprint") say(pick(PHRASES));
+        scheduleTalk();
+      }, rand(6000, 11000));
+    }
+
+    // Mouse y pantalla táctil: clic = reacción, arrastrar = levantarlo
+    let press = null;
+    let grabOffset = null;
+
+    walker.addEventListener("pointerdown", e => {
+      press = { x: e.clientX, y: e.clientY };
+      walker.setPointerCapture(e.pointerId);
+    });
+
+    walker.addEventListener("pointermove", e => {
+      if (!press) return;
+      const rect = desktop.getBoundingClientRect();
+      if (!grabOffset) {
+        if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < 6) return;
+        enter("dragged");
+        walker.classList.add("grabbed");
+        if (Math.random() < 0.5) say(pick(DRAGGED));
+        grabOffset = { x: press.x - rect.left - x, y: rect.bottom - 40 - y - press.y };
+      }
+      x = e.clientX - rect.left - grabOffset.x;
+      y = Math.max(0, Math.min(rect.bottom - 40 - e.clientY - grabOffset.y, desktop.clientHeight - 40 - sheet.h));
+    });
+
+    walker.addEventListener("pointerup", () => {
+      if (!press) return;
+      if (grabOffset) {
+        walker.classList.remove("grabbed");
+        fallSpeed = 0;
+        enter("falling");
+      } else {
+        say(pick(PET));
+      }
+      press = null;
+      grabOffset = null;
+    });
+
+    enter("idle");
+    requestAnimationFrame(tick);
+    setTimeout(() => say("¡Hola! Soy el bananocat."), 1200);
+    scheduleTalk();
+  </script>
+</body>
+</html>
