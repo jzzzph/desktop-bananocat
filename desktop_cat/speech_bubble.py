@@ -69,7 +69,8 @@ class SpeechBubble(QWidget):
 
     def follow(self, target):
         """Coloca la burbuja centrada sobre la ventana del gato, sin salirse de la pantalla."""
-        area = QGuiApplication.primaryScreen().availableGeometry()
+        screen = target.screen() or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry()
 
         x = target.x() + (target.width() - self.width()) // 2
         x = max(area.x(), min(x, area.x() + area.width() - self.width()))

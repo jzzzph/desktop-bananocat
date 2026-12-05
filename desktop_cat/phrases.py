@@ -38,6 +38,18 @@ PHRASES = {
         "¡Ya vuelvo!",
         "Voy a estirar las patas.",
     ],
+    # Reacciones: solo se usan cuando pasa algo concreto
+    "pet": [
+        "Miau :3",
+        "Prrr...",
+        "¿Me llamabas?",
+        "Aquí estoy.",
+    ],
+    "dragged": [
+        "¡Bájame!",
+        "Wiii...",
+        "¿A dónde vamos?",
+    ],
 }
 
 
@@ -53,5 +65,12 @@ def pick_phrase(state, avoid=None):
     """Elige una frase según la hora del día y el estado del gato, sin repetir la anterior."""
     hour = datetime.now().hour
     pool = PHRASES["general"] + PHRASES[_time_of_day(hour)] + PHRASES.get(state, [])
+    options = [p for p in pool if p != avoid] or pool
+    return random.choice(options)
+
+
+def pick_reaction(kind, avoid=None):
+    """Elige una frase solo del grupo indicado (por ejemplo "pet" o "dragged")."""
+    pool = PHRASES[kind]
     options = [p for p in pool if p != avoid] or pool
     return random.choice(options)

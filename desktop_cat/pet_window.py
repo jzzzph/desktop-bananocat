@@ -1,33 +1,39 @@
-import random
-
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QWidget, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from desktop_cat.animation import Animation, load_frames, mirror_frames, scale_frames
-from desktop_cat.paths import IDLE_SHEET, SPRINT_SHEET
-from desktop_cat.phrases import pick_phrase
+from desktop_cat.cat import Cat
+from desktop_cat.paths import DRAG_SHEET, IDLE_SHEET, SPRINT_SHEET
 from desktop_cat.speech_bubble import SpeechBubble
 
 IDLE_FRAME_COUNT = 6
-IDLE_FRAME_MS = 200   # 6 FPS
+IDLE_FRAME_MS = 200      # 5 FPS
 
 SPRINT_FRAME_COUNT = 4
 SPRINT_FRAME_MS = 200    # 5 FPS
 SPRINT_SPEED = 2         # píxeles que avanza en cada actualización (al 100 %)
 
+# Animación opcional al agarrarlo: si dibujas assets/cat/drag.png se usa sola;
+# mientras no exista, se usa la animación idle
+DRAG_FRAME_COUNT = 1
+DRAG_FRAME_MS = 200
+
 MOVE_INTERVAL_MS = 16    # ~60 actualizaciones por segundo
-
-IDLE_DURATION_MS = (2000, 6000)     # (mínimo, máximo)
-SPRINT_DURATION_MS = (3000, 8000)   # (mínimo, máximo)
-
-TALK_INTERVAL_MS = (15000, 40000)   # cada cuánto habla (mínimo, máximo)
-TALK_DURATION_MS = 4000             # cuánto dura visible la burbuja
+GRAVITY = 1.5            # cuánto acelera la caída en cada actualización (px)
+TALK_DURATION_MS = 4000  # cuánto dura visible la burbuja
 
 
 class PetWindow(QWidget):
-    def __init__(self, settings):
+    """Dibuja al gato, lo mueve por la pantalla y recibe el mouse.
+
+    No decide nada: escucha las señales de Cat y le avisa lo que pasa
+    (llegó a un borde, lo agarraron, lo soltaron, aterrizó).
+    """
+
+    def __init__(self, cat, settings):
         super().__init__()
+        self.cat = cat
 
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -35,20 +41,13 @@ class PetWindow(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
 
         # Burbuja de diálogo (se crea antes de cualquier move)
         self.bubble = SpeechBubble()
-        self.last_phrase = None
-
-        # Ajustes guardados
-        self.messages_enabled = settings.get("messages")
-        self.stay_still = settings.get("stay_still")
 
         # Animaciones al tamaño guardado
         self._load_animations(settings.get("scale_percent") / 100)
-
-        self.direction = 1  # 1 = derecha, -1 = izquierda
-        self.state = "idle"
         self.animation = self.idle
 
         # Label con el tamaño inicial
@@ -62,80 +61,98 @@ class PetWindow(QWidget):
         self.anim_timer = QTimer(self)
         self.anim_timer.timeout.connect(self._next_frame)
 
-        # Reloj del movimiento
+        # Reloj del movimiento (correr y caer)
         self.move_timer = QTimer(self)
         self.move_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.move_timer.timeout.connect(self._move_step)
 
-        # Reloj de los estados: uno solo, así reiniciarlo cancela el cambio pendiente
-        self.state_timer = QTimer(self)
-        self.state_timer.setSingleShot(True)
-        self.state_timer.timeout.connect(self._on_state_timeout)
+        # Estado del mouse
+        self._press_pos = None      # dónde se presionó (para distinguir clic de arrastre)
+        self._grab_offset = None    # distancia del cursor a la esquina de la ventana
+        self._fall_speed = 0.0
 
-        # Reloj de los mensajes
-        self.talk_timer = QTimer(self)
-        self.talk_timer.setSingleShot(True)
-        self.talk_timer.timeout.connect(self._talk)
+        # Escuchar al cerebro
+        cat.state_changed.connect(self._on_state_changed)
+        cat.direction_changed.connect(self._on_direction_changed)
+        cat.said.connect(self._on_said)
 
         self._place_on_screen()
-        self._enter_idle()
-        self._schedule_talk()
 
-    # ---------- Ajustes (los llama la ventana de ajustes) ----------
+    # ---------- Lo que decide el gato ----------
+
+    def _on_state_changed(self, state):
+        if state == Cat.IDLE:
+            self.move_timer.stop()
+            self._set_animation(self.idle)
+        elif state == Cat.SPRINT:
+            self._set_animation(self._sprint_animation())
+            self.move_timer.start(MOVE_INTERVAL_MS)
+        elif state == Cat.DRAGGED:
+            self.move_timer.stop()
+            self._set_animation(self.drag)
+        elif state == Cat.FALLING:
+            self._fall_speed = 0.0
+            self.move_timer.start(MOVE_INTERVAL_MS)
+
+    def _on_direction_changed(self, direction):
+        if self.cat.state == Cat.SPRINT:
+            self._set_animation(self._sprint_animation())
+
+    def _on_said(self, text):
+        self.bubble.say(text, TALK_DURATION_MS, self)
+
+    # ---------- Ajustes ----------
 
     def set_scale(self, scale):
         self._load_animations(scale)
-        current = self.idle if self.state == "idle" else self._sprint_animation()
-        self._set_animation(current)
+        state = self.cat.state
+        if state == Cat.SPRINT:
+            self._set_animation(self._sprint_animation())
+        elif state in (Cat.DRAGGED, Cat.FALLING):
+            self._set_animation(self.drag)
+        else:
+            self._set_animation(self.idle)
         self._keep_on_screen()
 
-    def set_messages_enabled(self, enabled):
-        self.messages_enabled = enabled
-        if not enabled:
-            self.bubble.hide()
+    # ---------- Mouse ----------
 
-    def set_stay_still(self, still):
-        self.stay_still = still
-        if still and self.state == "sprint":
-            self._enter_idle()
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_pos = event.globalPosition().toPoint()
 
-    def talk_now(self):
-        self._talk(force=True)
+    def mouseMoveEvent(self, event):
+        if self._press_pos is None:
+            return
+        cursor = event.globalPosition().toPoint()
 
-    # ---------- Estados ----------
+        # Empieza a arrastrar solo si el mouse se movió lo suficiente
+        if self._grab_offset is None:
+            moved = (cursor - self._press_pos).manhattanLength()
+            if moved < QApplication.startDragDistance():
+                return
+            self.cat.grab()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            self._grab_offset = self._press_pos - self.pos()
 
-    def _enter_idle(self):
-        self.state = "idle"
-        self.move_timer.stop()
-        self._set_animation(self.idle)
-        self.state_timer.start(random.randint(*IDLE_DURATION_MS))
+        self.move(cursor - self._grab_offset)
 
-    def _enter_sprint(self):
-        self.state = "sprint"
-        self._set_animation(self._sprint_animation())
-        self.move_timer.start(MOVE_INTERVAL_MS)
-        self.state_timer.start(random.randint(*SPRINT_DURATION_MS))
+    def mouseReleaseEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton or self._press_pos is None:
+            return
 
-    def _on_state_timeout(self):
-        if self.state == "idle" and not self.stay_still:
-            self._enter_sprint()
+        if self._grab_offset is None:
+            self.cat.pet()          # no se movió: fue un clic
         else:
-            self._enter_idle()
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            self._keep_on_screen()
+            self.cat.release()      # lo soltaron: a caer
 
-    # ---------- Diálogo ----------
-
-    def _schedule_talk(self):
-        self.talk_timer.start(random.randint(*TALK_INTERVAL_MS))
-
-    def _talk(self, force=False):
-        if self.messages_enabled or force:
-            self.last_phrase = pick_phrase(self.state, avoid=self.last_phrase)
-            self.bubble.say(self.last_phrase, TALK_DURATION_MS, self)
-        self._schedule_talk()
+        self._press_pos = None
+        self._grab_offset = None
 
     def moveEvent(self, event):
         # Qt llama a este método cada vez que la ventana se mueve:
-        # la burbuja sigue al gato mientras corre
+        # la burbuja sigue al gato mientras corre o lo arrastran
         super().moveEvent(event)
         if self.bubble.isVisible():
             self.bubble.follow(self)
@@ -149,6 +166,12 @@ class PetWindow(QWidget):
         self.idle = Animation(idle_frames, IDLE_FRAME_MS)
         self.sprint_right = Animation(sprint_frames, SPRINT_FRAME_MS)
         self.sprint_left = Animation(mirror_frames(sprint_frames), SPRINT_FRAME_MS)
+
+        if DRAG_SHEET.exists():
+            drag_frames = scale_frames(load_frames(DRAG_SHEET, DRAG_FRAME_COUNT), scale)
+            self.drag = Animation(drag_frames, DRAG_FRAME_MS)
+        else:
+            self.drag = self.idle
 
         # Más grande, pasos más largos: así las patas no "patinan"
         self.speed = max(1, round(SPRINT_SPEED * scale))
@@ -171,7 +194,7 @@ class PetWindow(QWidget):
         self.anim_timer.start(animation.frame_ms)
 
     def _sprint_animation(self):
-        return self.sprint_right if self.direction == 1 else self.sprint_left
+        return self.sprint_right if self.cat.direction == 1 else self.sprint_left
 
     def _show_current_frame(self):
         self.label.setPixmap(self.animation.current_frame())
@@ -182,33 +205,54 @@ class PetWindow(QWidget):
 
     # ---------- Movimiento ----------
 
+    def _area(self):
+        """Zona útil (sin barra de tareas) del monitor donde está el gato."""
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        return screen.availableGeometry()
+
+    def _ground_y(self):
+        area = self._area()
+        return area.y() + area.height() - self.height()
+
     def _place_on_screen(self):
         area = QGuiApplication.primaryScreen().availableGeometry()
-
         x = area.x() + (area.width() - self.width()) // 2
         y = area.y() + area.height() - self.height()
-
         self.move(x, y)
 
     def _keep_on_screen(self):
-        """Si al agrandarlo quedó cortado por un borde, lo mete de vuelta."""
-        area = QGuiApplication.primaryScreen().availableGeometry()
+        """Si quedó cortado por un borde, lo mete de vuelta."""
+        area = self._area()
         x = max(area.x(), min(self.x(), area.x() + area.width() - self.width()))
-        self.move(x, self.y())
+        y = min(self.y(), self._ground_y())
+        self.move(x, y)
 
     def _move_step(self):
-        area = QGuiApplication.primaryScreen().availableGeometry()
+        if self.cat.state == Cat.SPRINT:
+            self._walk_step()
+        elif self.cat.state == Cat.FALLING:
+            self._fall_step()
+
+    def _walk_step(self):
+        area = self._area()
         left_limit = area.x()
         right_limit = area.x() + area.width() - self.width()
 
-        new_x = self.x() + self.speed * self.direction
-
-        if new_x <= left_limit or new_x >= right_limit:
-            new_x = max(left_limit, min(new_x, right_limit))
-            self._turn_around()
+        new_x = self.x() + self.speed * self.cat.direction
+        hit_edge = new_x <= left_limit or new_x >= right_limit
+        new_x = max(left_limit, min(new_x, right_limit))
 
         self.move(new_x, self.y())
+        if hit_edge:
+            self.cat.hit_edge()
 
-    def _turn_around(self):
-        self.direction *= -1
-        self._set_animation(self._sprint_animation())
+    def _fall_step(self):
+        self._fall_speed += GRAVITY
+        new_y = self.y() + round(self._fall_speed)
+        ground = self._ground_y()
+
+        if new_y >= ground:
+            self.move(self.x(), ground)
+            self.cat.land()
+        else:
+            self.move(self.x(), new_y)
