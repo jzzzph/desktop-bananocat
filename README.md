@@ -109,6 +109,6 @@ Para cerrarlo: clic derecho en el ícono de la bandeja del sistema → **Salir**
 
 - [x] v0.1: gato estático en el escritorio
 - [x] v0.2: animación idle
-- [ ] v0.3: caminar
-- [ ] v0.4: movimiento por el escritorio
+- [x] v0.3: caminar
+- [x] v0.4: movimiento por el escritorio
 - [ ] v0.5: interacción con el mouse
